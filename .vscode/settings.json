@@ -1,9 +1,12 @@
 {
-    "files.exclude": {
+  "files.exclude": {
     "**/.git": false,
     "**/.gitignore": false,
-    "**/.vscode": false,
-    },
-    "code-runner.runInTerminal": true,
-    "code-runner.saveFileBeforeRun": true
+    "**/.vscode": false
+  },
+
+  "code-runner.runInTerminal": true,
+  "code-runner.saveFileBeforeRun": true,
+
+  "python.analysis.extraPaths": ["**/flash/libs"]
 }

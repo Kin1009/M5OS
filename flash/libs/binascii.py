@@ -5,17 +5,13 @@ if not "unhexlify" in globals():
     def unhexlify(data):
         if len(data) % 2 != 0:
             raise ValueError("Odd-length string")
-
         return bytes([int(data[i : i + 2], 16) for i in range(0, len(data), 2)])
 
 
 b2a_hex = hexlify
 a2b_hex = unhexlify
-
 # ____________________________________________________________
-
 PAD = "="
-
 table_a2b_base64 = [
     -1,
     -1,
@@ -289,13 +285,11 @@ assert len(table_a2b_base64) == 256
 
 def a2b_base64(ascii):
     "Decode a line of base64 data."
-
     res = []
     quad_pos = 0
     leftchar = 0
     leftbits = 0
     last_char_was_a_pad = False
-
     for c in ascii:
         c = chr(c)
         if c == PAD:
@@ -322,22 +316,18 @@ def a2b_base64(ascii):
     else:
         if leftbits != 0:
             raise Exception("Incorrect padding")
-
     return b"".join(res)
 
 
 # ____________________________________________________________
-
 table_b2a_base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 
 def b2a_base64(bin, newline=True):
     "Base64-code line of data."
-
     newlength = (len(bin) + 2) // 3
     newlength = newlength * 4 + 1
     res = []
-
     leftchar = 0
     leftbits = 0
     for c in bin:
@@ -362,5 +352,4 @@ def b2a_base64(bin, newline=True):
     return "".join(res).encode("ascii")
 
 
-__version__ = '2.4.1'
-
+__version__ = "2.4.1"

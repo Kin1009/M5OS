@@ -21,9 +21,9 @@
     {
       "label": "Publish firmware",
       "dependsOn": [
-       "Build + flash M5",
-       "Export binary",
-       "Publish firmware (without building)"
+        "Build + flash M5",
+        "Export binary",
+        "Publish firmware (without building)"
       ],
       "dependsOrder": "sequence",
       "type": "shell",

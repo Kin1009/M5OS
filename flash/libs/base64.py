@@ -1,15 +1,12 @@
 #! /usr/bin/env python3
-
 """RFC 3548: Base16, Base32, Base64 Data Encodings"""
 
 # Modified 04-Oct-1995 by Jack Jansen to use binascii module
 # Modified 30-Dec-2003 by Barry Warsaw to add full RFC 3548 support
 # Modified 22-May-2007 by Guido van Rossum to use bytes everywhere
-
 import re
 import struct
 import binascii
-
 
 __all__ = [
     # Legacy interface exports traditional RFC 1521 Base64 encodings
@@ -34,8 +31,6 @@ __all__ = [
     "urlsafe_b64encode",
     "urlsafe_b64decode",
 ]
-
-
 bytes_types = (bytes, bytearray)  # Types acceptable as binary data
 
 
@@ -49,7 +44,9 @@ def _bytes_from_decode_data(s):
     elif isinstance(s, bytes_types):
         return s
     else:
-        raise TypeError("argument should be bytes or ASCII string, not %s" % s.__class__.__name__)
+        raise TypeError(
+            "argument should be bytes or ASCII string, not %s" % s.__class__.__name__
+        )
 
 
 def _maketrans(f, t):
@@ -63,25 +60,19 @@ def _maketrans(f, t):
 def _translate(input_bytes, trans_table):
     """Re-implement bytes.translate() as there is no such function in micropython"""
     result = bytearray()
-
     for byte in input_bytes:
         translated_byte = trans_table.get(byte, byte)
         result.append(translated_byte)
-
     return bytes(result)
 
 
 # Base64 encoding/decoding uses binascii
-
-
 def b64encode(s, altchars=None):
     """Encode a byte string using Base64.
-
     s is the byte string to encode.  Optional altchars must be a byte
     string of length 2 which specifies an alternative alphabet for the
     '+' and '/' characters.  This allows an application to
     e.g. generate url or filesystem safe Base64 strings.
-
     The encoded byte string is returned.
     """
     if not isinstance(s, bytes_types):
@@ -98,14 +89,11 @@ def b64encode(s, altchars=None):
 
 def b64decode(s, altchars=None, validate=False):
     """Decode a Base64 encoded byte string.
-
     s is the byte string to decode.  Optional altchars must be a
     string of length 2 which specifies the alternative alphabet used
     instead of the '+' and '/' characters.
-
     The decoded string is returned.  A binascii.Error is raised if s is
     incorrectly padded.
-
     If validate is False (the default), non-base64-alphabet characters are
     discarded prior to the padding check.  If validate is True,
     non-base64-alphabet characters in the input result in a binascii.Error.
@@ -122,7 +110,6 @@ def b64decode(s, altchars=None, validate=False):
 
 def standard_b64encode(s):
     """Encode a byte string using the standard Base64 alphabet.
-
     s is the byte string to encode.  The encoded byte string is returned.
     """
     return b64encode(s)
@@ -130,7 +117,6 @@ def standard_b64encode(s):
 
 def standard_b64decode(s):
     """Decode a byte string encoded with the standard Base64 alphabet.
-
     s is the byte string to decode.  The decoded byte string is
     returned.  binascii.Error is raised if the input is incorrectly
     padded or if there are non-alphabet characters present in the
@@ -141,11 +127,8 @@ def standard_b64decode(s):
 
 # _urlsafe_encode_translation = _maketrans(b'+/', b'-_')
 # _urlsafe_decode_translation = _maketrans(b'-_', b'+/')
-
-
 def urlsafe_b64encode(s):
     """Encode a byte string using a url-safe Base64 alphabet.
-
     s is the byte string to encode.  The encoded byte string is
     returned.  The alphabet uses '-' instead of '+' and '_' instead of
     '/'.
@@ -156,12 +139,10 @@ def urlsafe_b64encode(s):
 
 def urlsafe_b64decode(s):
     """Decode a byte string encoded with the standard Base64 alphabet.
-
     s is the byte string to decode.  The decoded byte string is
     returned.  binascii.Error is raised if the input is incorrectly
     padded or if there are non-alphabet characters present in the
     input.
-
     The alphabet uses '-' instead of '+' and '_' instead of '/'.
     """
     #    s = _bytes_from_decode_data(s)
@@ -205,14 +186,12 @@ _b32alphabet = {
     17: b"R",
     26: b"2",
 }
-
 _b32tab = [v[0] for k, v in sorted(_b32alphabet.items())]
 _b32rev = dict([(v[0], k) for k, v in _b32alphabet.items()])
 
 
 def b32encode(s):
     """Encode a byte string using Base32.
-
     s is the byte string to encode.  The encoded byte string is returned.
     """
     if not isinstance(s, bytes_types):
@@ -258,11 +237,9 @@ def b32encode(s):
 
 def b32decode(s, casefold=False, map01=None):
     """Decode a Base32 encoded byte string.
-
     s is the byte string to decode.  Optional casefold is a flag
     specifying whether a lowercase alphabet is acceptable as input.
     For security purposes, the default is False.
-
     RFC 3548 allows for optional mapping of the digit 0 (zero) to the
     letter O (oh), and for optional mapping of the digit 1 (one) to
     either the letter I (eye) or letter L (el).  The optional argument
@@ -270,7 +247,6 @@ def b32decode(s, casefold=False, map01=None):
     mapped to (when map01 is not None, the digit 0 is always mapped to
     the letter O).  For security purposes the default is None, so that
     0 and 1 are not allowed in the input.
-
     The decoded byte string is returned.  binascii.Error is raised if
     the input is incorrectly padded or if there are non-alphabet
     characters present in the input.
@@ -297,7 +273,6 @@ def b32decode(s, casefold=False, map01=None):
         s = s[:-padchars]
     else:
         padchars = 0
-
     # Now decode the full quanta
     parts = []
     acc = 0
@@ -335,7 +310,6 @@ def b32decode(s, casefold=False, map01=None):
 # insensitively.
 def b16encode(s):
     """Encode a byte string using Base16.
-
     s is the byte string to encode.  The encoded byte string is returned.
     """
     if not isinstance(s, bytes_types):
@@ -345,11 +319,9 @@ def b16encode(s):
 
 def b16decode(s, casefold=False):
     """Decode a Base16 encoded byte string.
-
     s is the byte string to decode.  Optional casefold is a flag
     specifying whether a lowercase alphabet is acceptable as input.
     For security purposes, the default is False.
-
     The decoded byte string is returned.  binascii.Error is raised if
     s were incorrectly padded or if there are non-alphabet characters
     present in the string.
@@ -365,7 +337,6 @@ def b16decode(s, casefold=False):
 # Legacy interface.  This code could be cleaned up since I don't believe
 # binascii has any line length limitations.  It just doesn't seem worth it
 # though.  The files should be opened in binary mode.
-
 MAXLINESIZE = 76  # Excluding the CRLF
 MAXBINSIZE = (MAXLINESIZE // 4) * 3
 
@@ -411,7 +382,9 @@ def encodestring(s):
     """Legacy alias of encodebytes()."""
     import warnings
 
-    warnings.warn("encodestring() is a deprecated alias, use encodebytes()", DeprecationWarning, 2)
+    warnings.warn(
+        "encodestring() is a deprecated alias, use encodebytes()", DeprecationWarning, 2
+    )
     return encodebytes(s)
 
 
@@ -426,11 +399,10 @@ def decodestring(s):
     """Legacy alias of decodebytes()."""
     import warnings
 
-    warnings.warn("decodestring() is a deprecated alias, use decodebytes()", DeprecationWarning, 2)
+    warnings.warn(
+        "decodestring() is a deprecated alias, use decodebytes()", DeprecationWarning, 2
+    )
     return decodebytes(s)
 
 
-
-
-__version__ = '3.3.6'
-
+__version__ = "3.3.6"

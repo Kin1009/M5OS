@@ -5,9 +5,6 @@ from audio import Recorder
 import time
 from audio import Player
 import system
-
-
-
 label_title = None
 label_tip = None
 label_cnt = None
@@ -15,15 +12,11 @@ label_conut = None
 label_status = None
 recorder = None
 player = None
-
-
 flag_record = None
 record_start_time = None
 remaining = None
 RECORD_DURATION = None
 record_file_path = None
-
-
 def btnA_wasClicked_event(state):
   global label_title, label_tip, label_cnt, label_conut, label_status, recorder, player, flag_record, record_start_time, remaining, RECORD_DURATION, record_file_path
   if not flag_record and not (recorder.is_recording()):
@@ -34,11 +27,8 @@ def btnA_wasClicked_event(state):
     label_status.setText(str('Recording...'))
     label_status.setColor(0xff0000, 0x000000)
     recorder.record("file://flash/res/audio/" + str(record_file_path), RECORD_DURATION, False)
-
-
 def setup():
   global label_title, label_tip, label_cnt, label_conut, label_status, recorder, player, flag_record, record_start_time, remaining, RECORD_DURATION, record_file_path
-
   M5.begin()
   Widgets.setRotation(0)
   Widgets.fillScreen(0x000000)
@@ -47,9 +37,7 @@ def setup():
   label_cnt = Widgets.Label("count down", 11, 88, 1.0, 0xffffff, 0x000000, Widgets.FONTS.Montserrat18)
   label_conut = Widgets.Label("5", 48, 118, 1.0, 0xffffff, 0x000000, Widgets.FONTS.Montserrat44)
   label_status = Widgets.Label("Stop", 45, 50, 1.0, 0xffffff, 0x000000, Widgets.FONTS.Montserrat18)
-
   BtnA.setCallback(type=BtnA.CB_TYPE.WAS_CLICKED, cb=btnA_wasClicked_event)
-
   Mic.end()
   Speaker.end()
   Speaker.setPA(True)
@@ -58,8 +46,6 @@ def setup():
   RECORD_DURATION = 5
   record_file_path = 'test.amr'
   player.set_vol(90)
-
-
 def loop():
   global label_title, label_tip, label_cnt, label_conut, label_status, recorder, player, flag_record, record_start_time, remaining, RECORD_DURATION, record_file_path
   M5.update()
@@ -84,21 +70,15 @@ def loop():
       label_cnt.setText(str('count down'))
       label_conut.setText(str(5))
 exit_hold_start = None
-
 def check_exit():
     global exit_hold_start
-
     if system.key1_pressed() and system.key2_pressed():
-
         if exit_hold_start is None:
             exit_hold_start = time.ticks_ms()
-
         elif time.ticks_diff(time.ticks_ms(), exit_hold_start) > 2000:
             return True
-
     else:
         exit_hold_start = None
-
     return False
 setup()
 while True:

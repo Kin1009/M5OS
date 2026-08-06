@@ -1,30 +1,18 @@
 from M5 import Power
 import M5
-
 import machine
-
 import ui
 
 
-
 def power_menu():
-
     choice = ui.chooser(
-        [
-            'Restart',
-            "Power off",
-            "Download mode",
-            'Return'
-        ],
-        label="Power Menu"
+        ["Restart", "Power off", "Download mode", "Return"], label="Power Menu"
     )
-
     # -------------------------
     # RESTART
     # -------------------------
     if choice == 0:
         machine.reset()
-
     # -------------------------
     # POWER OFF
     # -------------------------
@@ -36,7 +24,6 @@ def power_menu():
                 Power.powerOff()
             except:
                 pass
-
     # -------------------------
     # DOWNLOAD MODE
     # -------------------------
@@ -45,10 +32,11 @@ def power_menu():
             machine.bootloader()
         except:
             pass
-
     # -------------------------
     # RETURN
     # -------------------------
     else:
         return
+
+
 power_menu()
