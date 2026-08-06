@@ -112,6 +112,21 @@ def find_exit_or_return(items):
             return i
     return 0
 
+BACK_KEYWORDS = {"back", "cancel", "exit"}
+
+def _is_back_option(text):
+    s = str(text).strip().lower()
+    if s in BACK_KEYWORDS:
+        return True
+    if s == "..":  # exact match, so "..." won't trigger
+        return True
+    return False
+
+def find_back_index(items):
+    for i, item in enumerate(items):
+        if _is_back_option(item):
+            return i
+    return None
 
 def chooser(
     items,
@@ -126,47 +141,63 @@ def chooser(
 ):
     LINE_H = 18
     text_y_offset = (LINE_H - 8) // 2 - 4
+
+    HOLD_MS = 2000
+    combo_hold_start = None
+    combo_triggered = False
+
     while True:
         if check_exit():
             return find_exit_or_return(items)
-        # -------------------------
-        # INPUT
-        # -------------------------
+
+        # input
         if system.key2_just_pressed():
             index = (index + 1) % len(items)
         if system.key1_just_pressed():
             return index
+
+        # K1+K2 held 2s -> jump to back/cancel/exit/".."
+        both_held = system.key1_pressed() and system.key2_pressed()
+        if both_held:
+            now = time.ticks_ms()
+            if combo_hold_start is None:
+                combo_hold_start = now
+            elif not combo_triggered and time.ticks_diff(now, combo_hold_start) >= HOLD_MS:
+                combo_triggered = True
+                back_idx = find_back_index(items)
+                if back_idx is not None:
+                    return back_idx
+        else:
+            combo_hold_start = None
+            combo_triggered = False
+
         canvas = g.canvas
         canvas.fillScreen(THEME["bg"])
-        # -------------------------
-        # HEADER
-        # -------------------------
+
+        # header
         list_y = y
         if label is not None:
             canvas.setTextColor(THEME["muted"], THEME["bg"])
             canvas.setCursor(x, y)
             canvas.print(str(label))
             list_y += LINE_H
-        # -------------------------
-        # PRE-COMPUTE ITEM BLOCK HEIGHTS
-        # -------------------------
+
+        # pre-compute item block heights
         wrapped_items = []
         item_heights = []
         for item in items:
             lines = wrap_text(str(item), wrap_after)
             wrapped_items.append(lines)
             item_heights.append(len(lines))
-        # -------------------------
-        # SCROLL POSITION (PIXEL-BASED)
-        # -------------------------
+
+        # scroll position (pixel-based)
         max_visible_lines = scroll_after
         selected_pixel_y = 0
         for i in range(index):
             selected_pixel_y += item_heights[i] * LINE_H
         start_pixel = max(0, selected_pixel_y - (max_visible_lines // 2) * LINE_H)
-        # -------------------------
-        # RENDER LIST — flat full-width selection bar, no borders
-        # -------------------------
+
+        # render list — flat full-width selection bar, no borders
         y_cursor = list_y
         pixel_cursor = 0
         for item_i, lines in enumerate(wrapped_items):
@@ -193,18 +224,16 @@ def chooser(
                     canvas.print(line)
                 y_cursor += LINE_H
                 pixel_cursor += LINE_H
-        # -------------------------
-        # SCROLLBAR — flat track + thumb, drawn once (no per-pixel loop)
-        # -------------------------
+
+        # scrollbar — flat track + thumb, drawn once
         canvas.fillRoundRect(233, 2, 3, HEIGHT - 4, 1, THEME["track"])
         if len(items) <= 1:
             bar_y = 2
         else:
             bar_y = 2 + int((index * (HEIGHT - 14)) / (len(items) - 1))
         canvas.fillRoundRect(232, bar_y, 5, 10, 2, THEME["accent"])
-        # -------------------------
-        # FRACTION LABEL
-        # -------------------------
+
+        # fraction label
         frac = "{}/{}".format(index + 1, len(items))
         text_w = canvas.textWidth(frac)
         fx = WIDTH - text_w - 20
@@ -212,7 +241,6 @@ def chooser(
         canvas.setCursor(fx, 2)
         canvas.print(frac)
         canvas.push(0, 0)
-
 
 BTN_W = 39
 BTN_H = 39
