@@ -3,18 +3,22 @@ import json
 import os
 import requests
 import graphics as g
+import system
 import ui
 
 g.init()
 
+APPS_DIR = "/flash/apps"
+SETTINGS_PATH = "/flash/config/settings.json"
+APP_LIST_PATH = "/flash/apps/app_store/applist"
+
 
 # --------------------------------------------------
-# HELPERS
+# FILESYSTEM HELPERS
 # --------------------------------------------------
 def mkdir_p(path):
-    parts = path.split("/")
     current = ""
-    for part in parts:
+    for part in path.split("/"):
         if not part:
             continue
         current += "/" + part
@@ -25,23 +29,53 @@ def mkdir_p(path):
 
 
 def parent(path):
-    parts = path.split("/")
-    return "/".join(parts[:-1])
+    return "/".join(path.split("/")[:-1])
 
 
-def show_log(text):
+def url_quote(s):
+    safe = "-_.~"
+    out = ""
+    for ch in s:
+        c = ord(ch)
+        if 48 <= c <= 57 or 65 <= c <= 90 or 97 <= c <= 122 or ch in safe:
+            out += ch
+        else:
+            out += "%%%02X" % c
+    return out
+
+
+def short_name(repo):
+    """'Kin1009/m5os_snake' -> 'snake'"""
+    name = repo.split("/")[-1]
+    if name.startswith("m5os_"):
+        name = name[5:]
+    return name
+
+
+# --------------------------------------------------
+# UI FEEDBACK — flat, dark, consistent with ui.THEME
+# --------------------------------------------------
+def show_status(text):
+    """Full-screen progress readout. Splits on explicit newlines,
+    then word-wraps each paragraph to the screen width."""
     c = g.canvas
-    c.fillScreen(0x000000)
-    c.setTextColor(0xFFFFFF)
+    c.fillScreen(ui.THEME["bg"])
+    c.setTextColor(ui.THEME["muted"], ui.THEME["bg"])
     c.setCursor(5, 5)
-    c.print("Installing...")
+    c.print("App Store")
+
     lines = []
-    while len(text) > 28:
-        lines.append(text[:28])
-        text = text[28:]
-    lines.append(text)
-    y = 25
+    for paragraph in str(text).split("\n"):
+        while len(paragraph) > 28:
+            lines.append(paragraph[:28])
+            paragraph = paragraph[28:]
+        lines.append(paragraph)
+
+    c.setTextColor(ui.THEME["fg"], ui.THEME["bg"])
+    y = 26
     for line in lines:
+        if y > ui.HEIGHT - 12:
+            break
         c.setCursor(5, y)
         c.print(line)
         y += 15
@@ -49,23 +83,32 @@ def show_log(text):
     print("[APPSTORE]", text)
 
 
-def url_quote(s):
-    safe = "-_.~"
-    out = ""
+def notify(message, title=None):
+    """Single-button dialog, used for both errors and confirmations."""
+    text = str(message)
+    if len(text) > 34:
+        text = text[:33] + "…"
+    label = (title + ": " + text) if title else text
+    ui.chooser(["OK"], label=label)
 
-    for ch in s:
-        c = ord(ch)
-        if (
-            48 <= c <= 57  # 0-9
-            or 65 <= c <= 90  # A-Z
-            or 97 <= c <= 122  # a-z
-            or ch in safe
-        ):
-            out += ch
-        else:
-            out += "%%%02X" % c
 
-    return out
+def error(message):
+    print("[APPSTORE] ERROR", message)
+    notify(message, title="Error")
+
+
+# --------------------------------------------------
+# WIFI GATE
+# --------------------------------------------------
+def wifi_ready():
+    return system.wifi_status() == "CONNECTED"
+
+
+def require_wifi():
+    if wifi_ready():
+        return True
+    notify("Connect to WiFi first", title="No WiFi")
+    return False
 
 
 # --------------------------------------------------
@@ -73,7 +116,7 @@ def url_quote(s):
 # --------------------------------------------------
 def load_server_base():
     try:
-        with open("/flash/config/settings.json", "r") as f:
+        with open(SETTINGS_PATH, "r") as f:
             settings = json.loads(f.read())
         ip = settings.get("appstoreip")
         if ip:
@@ -86,28 +129,42 @@ def load_server_base():
 SERVER = load_server_base()
 
 
-def server_get(path):
+def api_get(path):
+    """GET a JSON/text endpoint on the configured app-store server.
+    Returns the response object, or None (after showing a dialog) on
+    any failure — no WiFi, no server configured, network error, or a
+    non-200 status."""
+    if not require_wifi():
+        return None
     if not SERVER:
-        ui.chooser(["OK"], label="No server configured")
+        notify("No server configured")
         return None
     url = SERVER + path
     print("[APPSTORE] GET", url)
     try:
         r = requests.get(url)
     except Exception as e:
-        print("[APPSTORE] ERROR", repr(e))
-        ui.chooser(["OK"], label="Network error")
+        error("Network error: " + repr(e))
         return None
     print("[APPSTORE] Status:", r.status_code)
     if r.status_code != 200:
+        error("Server returned " + str(r.status_code))
         return None
     return r
 
 
+def parse_json(response, context="response"):
+    try:
+        return json.loads(response.text)
+    except Exception as e:
+        error("Bad " + context + ": " + repr(e))
+        return None
+
+
 # --------------------------------------------------
-# FIRMWARE DECODER
+# FIRMWARE BUNDLE
 # --------------------------------------------------
-def decode_firmware(text):
+def decode_bundle(text):
     bundle = json.loads(text)
     files = {}
     for path, entry in bundle["files"].items():
@@ -123,16 +180,22 @@ def decode_firmware(text):
 
 
 def fetch_bundle(url):
-    show_log("Downloading...")
+    if not require_wifi():
+        return None
+    show_status("Downloading...")
     try:
         r = requests.get(url)
     except Exception as e:
-        print("[APPSTORE] ERROR", repr(e))
+        error("Download failed: " + repr(e))
         return None
-    print("[APPSTORE] Status:", r.status_code)
     if r.status_code != 200:
+        error("Server returned " + str(r.status_code))
         return None
-    return decode_firmware(r.text)
+    try:
+        return decode_bundle(r.text)
+    except Exception as e:
+        error("Corrupt bundle: " + repr(e))
+        return None
 
 
 def install_bundle(display_name, bundle):
@@ -140,47 +203,45 @@ def install_bundle(display_name, bundle):
     choice = ui.chooser(["Install", "Cancel"], label=display_name + " v" + version)
     if choice == 1:
         return False
+
     files = bundle["files"]
-    count = 0
-    for path, data in files.items():
-        dest = "/flash/apps" + path
-        show_log(dest)
+    total = len(files)
+    for i, (path, data) in enumerate(files.items()):
+        dest = APPS_DIR + path
+        show_status("{}/{}\n{}".format(i + 1, total, dest))
         print("[APPSTORE] INSTALL", dest)
         mkdir_p(parent(dest))
-        if isinstance(data, bytes):
-            with open(dest, "wb") as f:
-                f.write(data)
-        else:
-            with open(dest, "w") as f:
-                f.write(data)
-        count += 1
-    print("[APPSTORE] Installed", count, "files")
-    ui.chooser(["OK"], label="Installed!")
+        mode = "wb" if isinstance(data, bytes) else "w"
+        with open(dest, mode) as f:
+            f.write(data)
+
+    print("[APPSTORE] Installed", total, "files")
+    notify("Installed " + display_name)
     return True
 
 
 # --------------------------------------------------
-# INSTALL FROM REPO (manual, raw github convention)
+# INSTALL FROM REPO (raw github convention)
 # --------------------------------------------------
+def repo_bundle_url(repo):
+    app_name = short_name(repo)
+    return "https://raw.githubusercontent.com/" + repo + "/main/" + app_name + ".json"
+
+
 def install_repo_name(repo):
+    if not require_wifi():
+        return
+    app_name = short_name(repo)
+    url = repo_bundle_url(repo)
+    print("[APPSTORE] Repo:", repo)
+    print("[APPSTORE] URL :", url)
     try:
-        repo_name = repo.split("/")[-1]
-        app_name = repo_name
-        if app_name.startswith("m5os_"):
-            app_name = app_name[5:]
-        url = (
-            "https://raw.githubusercontent.com/" + repo + "/main/" + app_name + ".json"
-        )
-        print("[APPSTORE] Repo:", repo)
-        print("[APPSTORE] URL :", url)
         bundle = fetch_bundle(url)
         if bundle is None:
-            ui.chooser(["OK"], label="Repo not found")
             return
         install_bundle(app_name, bundle)
     except Exception as e:
-        print("[APPSTORE] ERROR", repr(e))
-        ui.chooser(["OK"], label=str(e))
+        error(str(e))
 
 
 def install_repo():
@@ -193,27 +254,24 @@ def install_repo():
 # --------------------------------------------------
 # INSTALL FROM LOCAL LIST
 # --------------------------------------------------
-def install_from_list():
+def load_local_repo_list():
     try:
-        with open("/flash/apps/app_store/applist", "r") as f:
-            repos = []
-            for line in f:
-                line = line.strip()
-                if line:
-                    repos.append(line)
+        with open(APP_LIST_PATH, "r") as f:
+            return [line.strip() for line in f if line.strip()]
     except Exception as e:
-        ui.chooser(["OK"], label=str(e))
+        error(str(e))
+        return None
+
+
+def install_from_list():
+    repos = load_local_repo_list()
+    if repos is None:
         return
     if not repos:
-        ui.chooser(["OK"], label="No apps")
+        notify("No apps in list")
         return
-    labels = []
-    for repo in repos:
-        name = repo.split("/")[-1]
-        if name.startswith("m5os_"):
-            name = name[5:]
-        labels.append(name)
-    labels.append("Cancel")
+
+    labels = [short_name(r) for r in repos] + ["Cancel"]
     choice = ui.chooser(labels, label="Apps")
     if choice >= len(repos):
         return
@@ -224,20 +282,16 @@ def install_from_list():
 # SERVER: BROWSE / SEARCH / INSTALL
 # --------------------------------------------------
 def install_from_server(name):
-    try:
-        show_log("Fetching info...")
-        r = server_get("/package?name=" + url_quote(name))
-        if r is None:
-            ui.chooser(["OK"], label="Not found")
-            return
-        info = json.loads(r.text)
-        repo = info.get("download")
-        if not repo:
-            ui.chooser(["OK"], label="No repo set")
-            return
-    except Exception as e:
-        print("[APPSTORE] ERROR", repr(e))
-        ui.chooser(["OK"], label=str(e))
+    show_status("Fetching info...")
+    r = api_get("/package?name=" + url_quote(name))
+    if r is None:
+        return
+    info = parse_json(r, context="package info")
+    if info is None:
+        return
+    repo = info.get("download")
+    if not repo:
+        error("No repo set for " + name)
         return
     # 'download' on the registry is an "owner/repo" string (e.g.
     # "Kin1009/snake"), not a file URL — install it exactly the same
@@ -247,10 +301,9 @@ def install_from_server(name):
 
 def pick_and_install(names):
     if not names:
-        ui.chooser(["OK"], label="No packages")
+        notify("No packages")
         return
-    labels = list(names)
-    labels.append("Cancel")
+    labels = list(names) + ["Cancel"]
     choice = ui.chooser(labels, label="Packages")
     if choice >= len(names):
         return
@@ -258,35 +311,30 @@ def pick_and_install(names):
 
 
 def browse_apps():
-    r = server_get("/list?page=0")
+    r = api_get("/list?page=0")
     if r is None:
         return
-    try:
-        names = json.loads(r.text)
-    except Exception as e:
-        print("[APPSTORE] ERROR", repr(e))
-        ui.chooser(["OK"], label="Bad response")
+    names = parse_json(r, context="app list")
+    if names is None:
         return
     pick_and_install(names)
 
 
 def search_apps():
+    if not require_wifi():
+        return
     if not SERVER:
-        ui.chooser(["OK"], label="No server configured")
+        notify("No server configured")
         return
     query = ui.input("Search")
     if not query:
         return
-    show_log("Searching...")
-    r = server_get("/search?q=" + url_quote(query))
+    show_status("Searching...")
+    r = api_get("/search?q=" + url_quote(query))
     if r is None:
-        ui.chooser(["OK"], label="Search failed")
         return
-    try:
-        names = json.loads(r.text)
-    except Exception as e:
-        print("[APPSTORE] ERROR", repr(e))
-        ui.chooser(["OK"], label="Bad response")
+    names = parse_json(r, context="search results")
+    if names is None:
         return
     pick_and_install(names)
 
@@ -294,28 +342,24 @@ def search_apps():
 # --------------------------------------------------
 # MAIN MENU
 # --------------------------------------------------
+MENU = [
+    ("Browse apps", browse_apps),
+    ("Search apps", search_apps),
+    ("Install from repo", install_repo),
+    ("Install from list", install_from_list),
+    ("Exit", None),
+]
+
+
 def app_store():
     while True:
-        choice = ui.chooser(
-            [
-                "Browse apps",
-                "Search apps",
-                "Install from repo",
-                "Install from list",
-                "Exit",
-            ],
-            label="App Store",
-        )
-        if choice == 0:
-            browse_apps()
-        elif choice == 1:
-            search_apps()
-        elif choice == 2:
-            install_repo()
-        elif choice == 3:
-            install_from_list()
-        else:
+        status = "C" if wifi_ready() else "NC"
+        labels = [name for name, _ in MENU]
+        choice = ui.chooser(labels, label="App Store - " + status)
+        name, action = MENU[choice]
+        if action is None:
             return
+        action()
 
 
 app_store()

@@ -32,7 +32,7 @@ try:
     Widgets.setBrightness(b * 255 // 100)
 except:
     pass
-exit_repl = 0
+
 # -------------------------
 # REPL ESCAPE SCREEN
 # -------------------------
@@ -41,17 +41,20 @@ canvas.setTextColor(0xFFFFFF)
 canvas.setCursor(10, 60)
 canvas.print("Press K1 or K2 to exit to REPL.")
 canvas.push(0, 0)
+
+exit_repl = 0
 start = time.ticks_ms()
 while time.ticks_diff(time.ticks_ms(), start) < 3000:
     if system.key1_pressed() or system.key2_pressed():
         exit_repl = 1
         g.init()
         break
+
 if not exit_repl:
     # -------------------------
     # STARTUP ROUTING
     # -------------------------
-    DEFAULT_STARTUP = "/flash/apps/startup/startup.py"
+    DEFAULT_STARTUP = '/flash/apps/startup/startup.py'
     target = BOOT_APP if BOOT_APP else DEFAULT_STARTUP
 
     def launch(app_path):
@@ -61,3 +64,4 @@ if not exit_repl:
             sys.exit()
 
     launch(target)
+    

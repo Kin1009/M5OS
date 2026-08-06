@@ -8,5 +8,5 @@
   "code-runner.runInTerminal": true,
   "code-runner.saveFileBeforeRun": true,
 
-  "python.analysis.extraPaths": ["**/flash/libs"]
+  "python.analysis.extraPaths": ["flash/libs"]
 }

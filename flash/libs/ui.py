@@ -1,24 +1,29 @@
 from graphics import *
 import graphics as g
-from system import *
-import time
 import system
+import config_store
+import network
+import socket
+import time
 import os
 
 # -------------------------
-# UI THEME (GLOBAL)
+# UI THEME (GLOBAL) — dark, flat
 # -------------------------
 WIDTH = 240
 HEIGHT = 135
+
 THEME = {
-    "bg": 0x444444,
-    "fg": 0xFFFFFF,
-    "accent": 0x4BAB65,  # selected highlight
-    "muted": 0x666666,
-    "border": 0xFFFFFF,
-    "input_bg": 0x333333,
-    "button_bg": 0x000000,
-    "button_sel": 0x4BAB65,
+    "bg": 0x101014,         # near-black background
+    "fg": 0xF2F2F2,         # off-white text
+    "accent": 0x2FD480,     # flat accent (selection / primary action)
+    "accent_fg": 0x0A0A0A,  # text drawn on top of accent fill
+    "muted": 0x707078,      # secondary / dim text
+    "border": 0x2A2A30,     # rarely used now — flat design leans on color, not lines
+    "input_bg": 0x1B1B20,   # raised flat surface for inputs
+    "button_bg": 0x1B1B20,  # flat unselected button surface
+    "button_sel": 0x2FD480, # flat selected button = accent
+    "track": 0x26262C,      # scrollbar track
 }
 
 
@@ -46,23 +51,26 @@ class Chooser(UIObject):
 
     def draw(self, c):
         visible_items = 10
+        row_h = 18
+        text_y_offset = (row_h - 8) // 2 + 3
         start = max(0, self.index - 5)
         end = min(start + visible_items, len(self.items))
         if end - start < visible_items:
             start = max(0, end - visible_items)
         for screen_row, item_index in enumerate(range(start, end)):
             item = self.items[item_index]
-            item_y = self.y + (screen_row * 13)
-            if item_index == self.index:
-                if self.bg is not None:
-                    c.setTextColor(self.fg, self.bg)
-                else:
-                    c.setTextColor(self.fg)
-                c.setCursor(self.x, item_y)
+            item_y = self.y + (screen_row * row_h)
+            selected = item_index == self.index
+            if selected:
+                bg = self.bg if self.bg is not None else THEME["accent"]
+                fg = THEME["accent_fg"] if self.bg is None else self.fg
+                c.fillRect(0, item_y, WIDTH, row_h, bg)
+                c.setTextColor(fg, bg)
+                c.setCursor(self.x, item_y + text_y_offset)
                 c.print("> " + str(item))
             else:
-                c.setTextColor(self.fg)
-                c.setCursor(self.x, item_y)
+                c.setTextColor(self.fg, THEME["bg"])
+                c.setCursor(self.x, item_y + text_y_offset)
                 c.print("  " + str(item))
 
 
@@ -116,7 +124,8 @@ def chooser(
     bg=0x4BAB65,
     index=0,
 ):
-    LINE_H = 15
+    LINE_H = 18
+    text_y_offset = (LINE_H - 8) // 2 - 4
     while True:
         if check_exit():
             return find_exit_or_return(items)
@@ -134,10 +143,10 @@ def chooser(
         # -------------------------
         list_y = y
         if label is not None:
-            canvas.setTextColor(THEME["fg"], THEME["bg"])
+            canvas.setTextColor(THEME["muted"], THEME["bg"])
             canvas.setCursor(x, y)
             canvas.print(str(label))
-            list_y += 16
+            list_y += LINE_H
         # -------------------------
         # PRE-COMPUTE ITEM BLOCK HEIGHTS
         # -------------------------
@@ -151,23 +160,20 @@ def chooser(
         # SCROLL POSITION (PIXEL-BASED)
         # -------------------------
         max_visible_lines = scroll_after
-        # compute pixel Y for selected item
         selected_pixel_y = 0
         for i in range(index):
             selected_pixel_y += item_heights[i] * LINE_H
         start_pixel = max(0, selected_pixel_y - (max_visible_lines // 2) * LINE_H)
         # -------------------------
-        # RENDER LIST
+        # RENDER LIST — flat full-width selection bar, no borders
         # -------------------------
         y_cursor = list_y
         pixel_cursor = 0
         for item_i, lines in enumerate(wrapped_items):
             item_block_height = len(lines) * LINE_H
-            # skip above viewport
             if pixel_cursor + item_block_height < start_pixel:
                 pixel_cursor += item_block_height
                 continue
-            # stop if below viewport
             if y_cursor > HEIGHT - 10:
                 break
             for line_i, line in enumerate(lines):
@@ -177,103 +183,43 @@ def chooser(
                 item_y = y_cursor
                 is_selected = item_i == index and line_i == 0
                 if is_selected:
-                    canvas.setTextColor(THEME["fg"], THEME["accent"])
-                    canvas.fillRect(0, item_y, 240, LINE_H, THEME["accent"])
-                    canvas.setCursor(x, item_y)
-                    canvas.print("> " + line)
+                    canvas.fillRect(0, item_y, WIDTH - 12, LINE_H, THEME["accent"])
+                    canvas.setTextColor(THEME["accent_fg"], THEME["accent"])
+                    canvas.setCursor(x + 8, item_y + text_y_offset)
+                    canvas.print(line)
                 else:
                     canvas.setTextColor(THEME["fg"], THEME["bg"])
-                    canvas.setCursor(x, item_y)
-                    canvas.print("  " + line)
+                    canvas.setCursor(x + 8, item_y + text_y_offset)
+                    canvas.print(line)
                 y_cursor += LINE_H
                 pixel_cursor += LINE_H
         # -------------------------
-        # SCROLLBAR
+        # SCROLLBAR — flat track + thumb, drawn once (no per-pixel loop)
         # -------------------------
-        for i in range(135):
-            if i % 2 == 0:
-                canvas.fillRect(230, i, 1, 1, fg)
+        canvas.fillRoundRect(233, 2, 3, HEIGHT - 4, 1, THEME["track"])
         if len(items) <= 1:
-            bar_y = 0
+            bar_y = 2
         else:
-            bar_y = int((index * (135 - 10)) / (len(items) - 1))
-        canvas.fillRect(229, bar_y, 3, 10, THEME["fg"])
+            bar_y = 2 + int((index * (HEIGHT - 14)) / (len(items) - 1))
+        canvas.fillRoundRect(232, bar_y, 5, 10, 2, THEME["accent"])
         # -------------------------
         # FRACTION LABEL
         # -------------------------
-        frac = f"{index + 1}/{len(items)}"
+        frac = "{}/{}".format(index + 1, len(items))
         text_w = canvas.textWidth(frac)
-        fx = 240 - text_w - 18
-        fy = max(bar_y - 4, 0)
-        canvas.setTextColor(THEME["fg"], THEME["bg"])
-        canvas.setCursor(fx, fy)
+        fx = WIDTH - text_w - 20
+        canvas.setTextColor(THEME["muted"], THEME["bg"])
+        canvas.setCursor(fx, 2)
         canvas.print(frac)
         canvas.push(0, 0)
 
 
-def draw_button(canvas, label, x, y, selected=False):
-    color = 0xFFFFFF
-    bg = THEME["button_bg"]
-    if selected:
-        bg = THEME["button_sel"]
-    # border
-    canvas.fillRect(x, y, BTN_W, BTN_H, bg)
-    canvas.drawRect(x, y, BTN_W, BTN_H, color)
-    # text (center-ish)
-    canvas.setFont(Widgets.FONTS.ASCII7)
-    canvas.setTextColor(color, bg)
-    canvas.setCursor(x + 10, y + 12)
-    canvas.print(label)
-    canvas.setFont(Widgets.FONTS.Montserrat12)
-
-
-def keypad(prompt="Enter number"):
-    input_str = ""
-    index = 0
-    while True:
-        # -------------------------
-        # INPUT
-        # -------------------------
-        if system.key2_just_pressed():  # switch
-            index += 1
-            if index >= len(KEYS):
-                index = 0
-        if system.key1_just_pressed():  # OK/select
-            key = KEYS[index]
-            if key == "OK":
-                return input_str
-            elif key == "Del":
-                input_str = input_str[:-1]
-            else:
-                input_str += key
-        # -------------------------
-        # RENDER
-        # -------------------------
-        canvas = g.canvas
-        canvas.fillScreen(0x000000)
-        # display box
-        canvas.fillRect(5, 22, 230, 20, THEME["input_bg"])
-        canvas.drawRect(5, 22, 230, 20, THEME["border"])
-        canvas.setCursor(5, 2)
-        canvas.print(prompt)
-        canvas.setTextColor(0xFFFFFF)
-        canvas.setCursor(10, 30)
-        canvas.print(input_str)
-        # draw buttons (3x4 grid)
-        for i in range(12):
-            row = i // 6
-            col = i % 6
-            x = START_X + col * BTN_W
-            y = START_Y + row * BTN_H
-            draw_button(canvas, KEYS[i], x, y, selected=(i == index))
-        canvas.push(0, 0)
-
-
-KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Del", "OK"]
 BTN_W = 39
 BTN_H = 39
 START_X = 5
 START_Y = 50
+KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Del", "OK"]
+
 INPUT_BTN_W = 45
 INPUT_BTN_H = 25
 INPUT_KEYS = [
@@ -295,6 +241,76 @@ INPUT_KEYS = [
 ]
 
 
+def draw_button(canvas, label, x, y, selected=False):
+    """Flat, rounded button tile. A small inset creates a visible gap
+    between grid cells instead of drawing a border around each one."""
+    inset = 2
+    w = BTN_W - inset * 2
+    h = BTN_H - inset * 2
+    bg = THEME["button_sel"] if selected else THEME["button_bg"]
+    fg = THEME["accent_fg"] if selected else THEME["fg"]
+    canvas.fillRoundRect(x + inset, y + inset, w, h, 6, bg)
+    canvas.setFont(Widgets.FONTS.ASCII7)
+    canvas.setTextColor(fg, bg)
+    tw = canvas.textWidth(label)
+    canvas.setCursor(x + inset + max(0, (w - tw) // 2), y + inset + (h - 8) // 2)
+    canvas.print(label)
+    canvas.setFont(Widgets.FONTS.Montserrat12)
+
+
+def draw_input_button(canvas, label, x, y, selected=False):
+    inset = 1
+    w = INPUT_BTN_W - inset * 2
+    h = INPUT_BTN_H - inset * 2
+    bg = THEME["button_sel"] if selected else THEME["button_bg"]
+    fg = THEME["accent_fg"] if selected else THEME["fg"]
+    canvas.fillRoundRect(x + inset, y + inset, w, h, 4, bg)
+    canvas.unloadFont()
+    canvas.setTextColor(fg, bg)
+    tw = len(label) * 8
+    canvas.setCursor(x + inset + max(0, (w - tw) // 2), y + inset + (h - 8) // 2)
+    canvas.print(label)
+    canvas.setFont(Widgets.FONTS.Montserrat12)
+
+
+def keypad(prompt="Enter number"):
+    input_str = ""
+    index = 0
+    while True:
+        # -------------------------
+        # INPUT
+        # -------------------------
+        if system.key2_just_pressed():
+            index = (index + 1) % len(KEYS)
+        if system.key1_just_pressed():
+            key = KEYS[index]
+            if key == "OK":
+                return input_str
+            elif key == "Del":
+                input_str = input_str[:-1]
+            else:
+                input_str += key
+        # -------------------------
+        # RENDER — flat surfaces, no boxed borders
+        # -------------------------
+        canvas = g.canvas
+        canvas.fillScreen(THEME["bg"])
+        canvas.fillRoundRect(5, 22, 230, 20, 4, THEME["input_bg"])
+        canvas.setTextColor(THEME["muted"], THEME["bg"])
+        canvas.setCursor(5, 2)
+        canvas.print(prompt)
+        canvas.setTextColor(THEME["fg"], THEME["input_bg"])
+        canvas.setCursor(10, 27)
+        canvas.print(input_str)
+        for i in range(12):
+            row = i // 6
+            col = i % 6
+            x = START_X + col * BTN_W
+            y = START_Y + row * BTN_H
+            draw_button(canvas, KEYS[i], x, y, selected=(i == index))
+        canvas.push(0, 0)
+
+
 def button_label(key):
     if key in ("Shift", "Del", "OK"):
         return key
@@ -303,54 +319,40 @@ def button_label(key):
     return key
 
 
-def draw_input_button(canvas, label, x, y, selected=False):
-    color = 0xFFFFFF
-    bg = THEME["button_bg"]
-    if selected:
-        bg = THEME["button_sel"]
-    canvas.fillRect(x, y, INPUT_BTN_W, INPUT_BTN_H, bg)
-    canvas.drawRect(x, y, INPUT_BTN_W, INPUT_BTN_H, color)
-    canvas.unloadFont()
-    canvas.setTextColor(color, bg)
-    text_w = len(label) * 8
-    canvas.setCursor(x + (INPUT_BTN_W - text_w) // 2, y + 9)
-    canvas.print(label)
-    canvas.setFont(Widgets.FONTS.Montserrat12)
-
-
-import network
-import socket
-import time
-import graphics as g
-import config_store
-
+# -------------------------
+# WIFI TEXT INPUT
+# -------------------------
 HTML = """\
 <!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-body{
-    background:#111;
-    color:#fff;
-    font-family:sans-serif;
-    margin:20px;
-}
-h2{
-    margin-bottom:10px;
-}
-input{
+  :root{color-scheme:dark;}
+  body{background:#101014;color:#f2f2f2;font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;padding:24px;}
+  h2{margin:0 0 16px;font-weight:600;font-size:20px;}
+  input{
     width:100%;
-    padding:12px;
+    padding:14px;
     font-size:18px;
+    background:#1b1b20;
+    border:none;
+    border-radius:8px;
+    color:#f2f2f2;
     box-sizing:border-box;
-}
-button{
+  }
+  input:focus{outline:2px solid #2fd480;}
+  button{
     width:100%;
-    padding:12px;
-    margin-top:10px;
+    padding:14px;
+    margin-top:12px;
     font-size:18px;
-}
+    font-weight:600;
+    background:#2fd480;
+    color:#0a0a0a;
+    border:none;
+    border-radius:8px;
+  }
 </style>
 </head>
 <body>
@@ -391,19 +393,23 @@ def wifi_input(prompt="Enter text:"):
                 result = ""
                 break
             # -------------------------
-            # SCREEN
+            # SCREEN — flat, dark
             # -------------------------
-            canvas.fillScreen(0x000000)
-            canvas.setTextColor(0xFFFFFF)
-            canvas.setCursor(5, 10)
+            canvas.fillScreen(THEME["bg"])
+            canvas.setTextColor(THEME["fg"], THEME["bg"])
+            canvas.setCursor(5, 8)
             canvas.print("WiFi Hotspot Input")
-            canvas.setCursor(5, 30)
+            canvas.setTextColor(THEME["muted"], THEME["bg"])
+            canvas.setCursor(5, 28)
             canvas.print("SSID: StickS3")
-            canvas.setCursor(5, 50)
+            canvas.setCursor(5, 48)
             canvas.print("Open in browser:")
-            canvas.setCursor(5, 70)
+            canvas.setTextColor(THEME["accent"], THEME["bg"])
+            canvas.setCursor(5, 66)
             canvas.print("http://" + ip)
-            canvas.setCursor(5, 95)
+            canvas.fillRoundRect(3, 88, 234, 30, 6, THEME["input_bg"])
+            canvas.setTextColor(THEME["fg"], THEME["input_bg"])
+            canvas.setCursor(10, 98)
             canvas.print(prompt)
             canvas.push(0, 0)
             # -------------------------
@@ -543,41 +549,33 @@ def local_input(prompt="Enter text:"):
                 shift = not shift
             else:
                 char = key[char_index]
-                if shift:
-                    char = char.upper()
-                else:
-                    char = char.lower()
+                char = char.upper() if shift else char.lower()
                 text += char
         # -------------------------
-        # Render
+        # RENDER — flat input surface + blinking cursor
         # -------------------------
         canvas = g.canvas
-        canvas.fillScreen(0x000000)
-        canvas.setTextColor(0xFFFFFF)
+        canvas.fillScreen(THEME["bg"])
+        canvas.setTextColor(THEME["muted"], THEME["bg"])
         canvas.setCursor(5, 2)
         canvas.print(prompt)
-        # input box
-        canvas.fillRect(5, 22, 230, 20, 0x000000)
-        canvas.drawRect(5, 22, 230, 20, 0xFFFFFF)
-        canvas.setCursor(10, 25)
-        canvas.print(text)
-        # preview
+        canvas.fillRoundRect(5, 20, 230, 22, 4, THEME["input_bg"])
+        canvas.setTextColor(THEME["fg"], THEME["input_bg"])
+        cursor = "_" if (now // 400) % 2 == 0 else ""
+        canvas.setCursor(10, 26)
+        canvas.print(text + cursor)
+        # preview + shift indicator, top-right
         preview = INPUT_KEYS[group_index]
         if preview not in ("Shift", "Del", "OK"):
             preview = preview[char_index]
             if not preview.isdigit():
-                if shift:
-                    preview = preview.upper()
-                else:
-                    preview = preview.lower()
-        canvas.setCursor(180, 2)
+                preview = preview.upper() if shift else preview.lower()
+        canvas.setTextColor(THEME["accent"], THEME["bg"])
+        canvas.setCursor(190, 2)
         canvas.print("[" + preview + "]")
-        # shift indicator
-        canvas.setCursor(150, 2)
-        if shift:
-            canvas.print("ABC")
-        else:
-            canvas.print("abc")
+        canvas.setTextColor(THEME["muted"], THEME["bg"])
+        canvas.setCursor(160, 2)
+        canvas.print("ABC" if shift else "abc")
         # buttons
         for i in range(len(INPUT_KEYS)):
             row = i // 5
@@ -586,10 +584,7 @@ def local_input(prompt="Enter text:"):
             y = 50 + row * INPUT_BTN_H
             label = INPUT_KEYS[i]
             if label == "Shift":
-                if shift:
-                    label = "ABC"
-                else:
-                    label = "abc"
+                label = "ABC" if shift else "abc"
             else:
                 label = button_label(label)
             draw_input_button(canvas, label, x, y, selected=(i == group_index))
@@ -681,7 +676,6 @@ def getfile(start="/flash"):
             if not name:
                 continue
             path = cwd + "/" + name
-            # create empty file
             try:
                 with open(path, "w") as f:
                     f.write("")
