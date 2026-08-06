@@ -49,7 +49,6 @@ def check_for_updates():
     ok = apply_update()  # no path -> downloads from repo itself
     if ok:
         message(["Update complete", "Version " + str(remote_ver), "", "Restart device"])
-        time.sleep(3)
         machine.reset()
 
 

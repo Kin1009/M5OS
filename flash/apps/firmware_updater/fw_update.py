@@ -160,7 +160,10 @@ def decode_firmware(text):
     if "files" not in bundle:
         raise ValueError("bundle missing 'files'")
     files = {}
-    for path, entry in bundle["files"].items():
+    items = list(bundle["files"].items())
+    total = len(items)
+    for i, (path, entry) in enumerate(items, 1):
+        draw_progress("Decoding", i, total)
         if entry["type"] == "text":
             files[path] = entry["data"]
         elif entry["type"] == "binary":
@@ -172,7 +175,6 @@ def decode_firmware(text):
         "numeric_version": bundle.get("__numeric_version__"),
         "files": files,
     }
-
 
 def ensure_parent(path):
     parts = path.split("/")[:-1]
@@ -218,6 +220,7 @@ def apply_update(fw_path=None):
         fw_path = TMP_FW_PATH
         downloaded = True
 
+    message(["Reading firmware..."])
     try:
         with open(fw_path, "r") as f:
             text = f.read()
@@ -225,6 +228,7 @@ def apply_update(fw_path=None):
         message(["Read failed", str(e)])
         return False
 
+    message(["Parsing firmware..."])
     try:
         bundle = decode_firmware(text)
     except Exception as e:
@@ -245,4 +249,5 @@ def apply_update(fw_path=None):
     if bundle.get("numeric_version") is not None:
         write_version(bundle["numeric_version"])
 
+    message(["Update complete"])
     return True
